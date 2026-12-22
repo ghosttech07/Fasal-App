@@ -1,6 +1,6 @@
 'use client';
 
-import { Landmark, LoaderCircle } from 'lucide-react';
+import { LoaderCircle } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { messageFor, post } from '@/lib/client';
@@ -11,12 +11,12 @@ export function PayButton({
   id,
   label,
   waiting,
-  opens,
+  note,
 }: {
   id: string;
   label: string;
   waiting: string;
-  opens: string;
+  note: string;
 }) {
   const router = useRouter();
   const { t } = useT();
@@ -41,16 +41,10 @@ export function PayButton({
           }
         }}
       >
-        {busy ? (
-          <LoaderCircle className="spin" size={22} aria-hidden="true" />
-        ) : (
-          <Landmark size={22} aria-hidden="true" />
-        )}
+        {busy ? <LoaderCircle className="spin" size={22} aria-hidden="true" /> : null}
         {busy ? waiting : label}
       </button>
-      <p className="hint" style={{ textAlign: 'center', fontSize: 14 }}>
-        {opens}
-      </p>
+      <p className="hint">{note}</p>
     </>
   );
 }

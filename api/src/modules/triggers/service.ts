@@ -138,6 +138,25 @@ export async function loadNormals(cellIds: number[]) {
   return ready;
 }
 
+/** Normal rain (mm) in a cell over a span of days, from the cell's own climatology. */
+export async function normalOver(gridCellId: number, from: string, to: string) {
+  if (!cellNormals.has(gridCellId)) await loadNormals([gridCellId]);
+  return Math.round(daysBetween(from, to).reduce((s, d) => s + weather.normalRainMm(gridCellId, d), 0));
+}
+
+/**
+ * Rain measured so far in a span, before any cover is bought. Readings are only ingested for insured cells, so
+ * the simulator works its baseline out on the fly; with real rain an uninsured cell has none yet (null).
+ */
+export async function measuredOver(gridCellId: number, from: string, to: string) {
+  const end = to < yesterday() ? to : yesterday();
+  if (end < from) return 0;
+  const { series } = await rainSeries(gridCellId, from, end);
+  if (env.WEATHER_PROVIDER === 'chirps' && series.size === 0) return null;
+  const mm = (d: string) => series.get(d) ?? (env.WEATHER_PROVIDER === 'chirps' ? 0 : weather.dailyRainMm(gridCellId, d));
+  return Math.round(daysBetween(from, end).reduce((s, d) => s + mm(d), 0));
+}
+
 /** Latest source version per day for one cell (revisions win). */
 export async function rainSeries(gridCellId: number, from: string, to: string) {
   const readings = await prisma.indexReading.findMany({

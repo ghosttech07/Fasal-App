@@ -10,7 +10,8 @@ import { requireRole } from '../lib/auth';
 import { body, HttpError } from '../lib/http';
 import { rulesSchema } from '../rules/engine';
 import { priceOf } from '../rules/pricing';
-import { phaseStatus } from './triggers/service';
+import { env } from '../env';
+import { measuredOver, normalOver, phaseStatus } from './triggers/service';
 
 /** Catalogue, quotes and policies for the farmer app (FR-07, FR-13…FR-15, FR-43). */
 export const policyRouter = Router();
@@ -28,15 +29,41 @@ policyRouter.get('/catalog/seasons', async (_req, res) => {
     prisma.season.findMany({ where: { endDate: { gte: todayDate() } }, orderBy: { startDate: 'asc' } }),
     prisma.productVersion.findMany({
       where: { status: 'PUBLISHED', enrolmentCutoff: { gte: todayDate() } },
-      select: { seasonCode: true, eligibleCrops: true },
+      select: { seasonCode: true, eligibleCrops: true, enrolmentCutoff: true, rules: true },
     }),
   ]);
   res.json(
-    seasons.map((s) => ({
-      ...s,
-      crops: [...new Set(versions.filter((v) => v.seasonCode === s.code).flatMap((v) => v.eligibleCrops))],
-    })),
+    seasons.map((s) => {
+      const open = versions.filter((v) => v.seasonCode === s.code);
+      const sowing = open.flatMap((v) => rulesSchema.parse(v.rules).phases).find((p) => p.id === 'P1_SOWING');
+      return {
+        ...s,
+        crops: [...new Set(open.flatMap((v) => v.eligibleCrops))],
+        cutoff: open.map((v) => v.enrolmentCutoff.toISOString().slice(0, 10)).sort()[0] ?? null,
+        sowing: sowing ? { from: sowing.from, to: sowing.to } : null,
+      };
+    }),
   );
+});
+
+/** Rain at the farmer's newest field in the current phase of the open season, shown before they buy. */
+policyRouter.get('/catalog/rain', async (req, res) => {
+  const [plot, versions] = await Promise.all([
+    prisma.plot.findFirst({ where: { farmerId: req.principal!.sub }, orderBy: { createdAt: 'desc' } }),
+    prisma.productVersion.findMany({ where: { status: 'PUBLISHED', enrolmentCutoff: { gte: todayDate() } }, orderBy: { enrolmentCutoff: 'asc' } }),
+  ]);
+  const rules = versions.map((v) => rulesSchema.parse(v.rules)).find((r) => r.index.type === 'DROUGHT_RAIN_DEFICIT');
+  if (!plot || !rules) {
+    res.json(null);
+    return;
+  }
+  const today = todayDate().toISOString().slice(0, 10);
+  const phase = rules.phases.find((p) => p.to >= today) ?? rules.phases[rules.phases.length - 1]!;
+  const [normalMm, measuredMm] = await Promise.all([
+    normalOver(plot.gridCellId, phase.from, phase.to),
+    measuredOver(plot.gridCellId, phase.from, phase.to),
+  ]);
+  res.json({ phaseId: phase.id, from: phase.from, to: phase.to, normalMm, measuredMm, demo: env.WEATHER_PROVIDER !== 'chirps' });
 });
 
 // shortcut: plots saved before acreage was required count as 1 acre; drop once every plot has areaAcres.
@@ -61,7 +88,7 @@ policyRouter.post('/quotes', async (req, res) => {
   });
   // shortcut: adverse-selection block for cells already in deficit (FRD-05) is not applied yet; add with FS-0601 hardening.
   res.json(
-    versions.map((v) => {
+    await Promise.all(versions.map(async (v) => {
       const rules = rulesSchema.parse(v.rules);
       const firstPhase = rules.phases[0]!;
       const price = priceOf(v, acresOf(plot));
@@ -75,7 +102,9 @@ policyRouter.post('/quotes', async (req, res) => {
         ...price,
         areaAcres: acresOf(plot),
         waitingPeriodDays: v.waitingPeriodDays,
-        phases: rules.phases,
+        phases: rules.phases.map((p) => ({ ...p, amountPaise: applyBasisPoints(price.sumInsuredPaise, Math.round(p.weightPct * 100)) })),
+        slabs: rules.slabs,
+        firstPhaseNormalMm: await normalOver(plot.gridCellId, firstPhase.from, firstPhase.to),
         examplePayouts: rules.slabs.map((s) => ({
           threshold: s.threshold,
           unit: rules.index.type === 'DROUGHT_RAIN_DEFICIT' ? 'PCT_BELOW_NORMAL' : `MM_IN_${rules.index.rollingDays}_DAYS`,
@@ -83,7 +112,7 @@ policyRouter.post('/quotes', async (req, res) => {
           phaseId: firstPhase.id,
         })),
       };
-    }),
+    })),
   );
 });
 
@@ -180,7 +209,7 @@ policyRouter.post('/policies/:id/pay', async (req, res) => {
 });
 
 const detailInclude = {
-  productVersion: { include: { product: true } },
+  productVersion: { include: { product: { include: { insurer: { select: { name: true } } } } } },
   plot: true,
   farmer: true,
   triggerEvents: { include: { payout: true }, orderBy: { detectedAt: 'desc' } },
@@ -190,8 +219,13 @@ async function present(policy: Prisma.PolicyGetPayload<{ include: typeof detailI
   const live = policy.status === 'ACTIVE' || policy.status === 'IN_WAITING';
   const status = live ? await phaseStatus(policy) : null;
   const rules = rulesSchema.parse(policy.productVersion.rules);
+  const season = await prisma.season.findUnique({ where: { code: policy.productVersion.seasonCode } });
+  const firstPhase = rules.phases[0]!;
   return {
     id: policy.id,
+    insurer: policy.productVersion.product.insurer.name,
+    seasonNames: season?.namesI18n ?? null,
+    firstPhaseNormalMm: await normalOver(policy.plot.gridCellId, firstPhase.from, firstPhase.to),
     policyNumber: policy.policyNumber,
     status: policy.status,
     cropCode: policy.cropCode,

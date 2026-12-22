@@ -38,7 +38,7 @@ export function RainMeter({
   const pos = (v: number) => `${Math.min(100, (v / top) * 100)}%`;
   const passed = (t: number) => index >= t;
   const summary = flood
-    ? `${num1(index)} mm, ${t('meter.heaviest', { n: rollingDays })}.`
+    ? `${t('c.mm', { n: num1(index) })}, ${t('meter.heaviest', { n: rollingDays })}.`
     : `${num1(index)}%, ${t('meter.less')}.`;
   const marks = slabs
     .map(
@@ -50,7 +50,7 @@ export function RainMeter({
   return (
     <div className={`meter${flood ? ' flood' : ''}`} role="img" aria-label={`${summary} ${marks}.`}>
       <div className="read">
-        <span className="big fig">{flood ? `${num1(index)} mm` : `${num1(index)}%`}</span>
+        <span className="big fig">{flood ? t('c.mm', { n: num1(index) }) : `${num1(index)}%`}</span>
         <span className="unit">
           {flood ? t('meter.heaviest', { n: rollingDays }) : t('meter.less')}
         </span>

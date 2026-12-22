@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from 'next';
-import { Barlow, Barlow_Semi_Condensed } from 'next/font/google';
+import { Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import './screens.css';
+import './design.css';
 import 'leaflet/dist/leaflet.css';
 import { Splash } from '@/components/splash';
 import { NetStatus } from '@/components/net-status';
@@ -12,16 +13,10 @@ import { isRtl } from '@fasalshield/shared';
 import { LangProvider } from '@/i18n/client';
 
 // Self-hosted at build time by next/font: no third-party font request on the farmer's data plan.
-const body = Barlow({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
+const body = Plus_Jakarta_Sans({
+  subsets: ['latin', 'latin-ext'], // latin-ext carries the rupee sign
+  weight: ['500', '600', '700'],
   variable: '--font-body',
-  display: 'optional', // no late font swap: if the font is not ready at first paint, this visit keeps the fallback
-});
-const figures = Barlow_Semi_Condensed({
-  subsets: ['latin'],
-  weight: ['500', '600'],
-  variable: '--font-figures',
   display: 'optional', // no late font swap: if the font is not ready at first paint, this visit keeps the fallback
 });
 
@@ -36,7 +31,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
-  themeColor: '#123F2C',
+  themeColor: '#0E3523',
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -46,7 +41,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     <html
       lang={lang}
       dir={isRtl(lang) ? 'rtl' : 'ltr'}
-      className={`${body.variable} ${figures.variable}`}
+      className={body.variable}
       suppressHydrationWarning
     >
       <body>

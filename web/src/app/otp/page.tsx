@@ -1,13 +1,20 @@
 'use client';
 
-import { AlertCircle, LoaderCircle } from 'lucide-react';
+import { AlertCircle, ArrowRight, LoaderCircle, LockKeyhole } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Mark } from '@/components/mark';
 import { formatPhone, handoff, messageFor, post } from '@/lib/client';
 import { useT } from '@/i18n/client';
 
-type Pending = { phone: string; requestId: string; devOtp: string | null; sentAt: number };
+type Pending = {
+  phone: string;
+  requestId: string;
+  devOtp: string | null;
+  expiresIn: number; // seconds
+  sentAt: number;
+};
 const RESEND_AFTER = 30;
 
 export default function OtpPage() {
@@ -56,13 +63,17 @@ export default function OtpPage() {
     setBusy(true);
     setError(null);
     try {
-      const res = await post<{ requestId: string; devOtp?: string }>('/api/session/request', {
-        phone: pending.phone,
-      });
+      const res = await post<{ requestId: string; expiresIn?: number; devOtp?: string }>(
+        '/api/session/request',
+        {
+          phone: pending.phone,
+        },
+      );
       const next = {
         phone: pending.phone,
         requestId: res.requestId,
         devOtp: res.devOtp ?? null,
+        expiresIn: res.expiresIn ?? 300,
         sentAt: Date.now(),
       };
       handoff.set('fs_otp', JSON.stringify(next));
@@ -86,9 +97,10 @@ export default function OtpPage() {
           {t('otp.title')}
         </h1>
         <p className="board-sub">
-          {t('otp.sentTo')}{' '}
-          <span className="fig" style={{ color: 'var(--chalk)', fontSize: 19 }}>
-            {formatPhone(pending.phone)}
+          {t('otp.sentTo')} <span dir="ltr">{formatPhone(pending.phone)}</span>
+          <br />
+          <span className="gold">
+            {t('otp.expires', { n: Math.round((pending.expiresIn ?? 300) / 60) })}
           </span>
         </p>
       </section>
@@ -106,7 +118,17 @@ export default function OtpPage() {
             <label className="label" htmlFor="otp">
               {t('otp.label')}
             </label>
-            <div className="field" data-invalid={!!error}>
+            <div className="otp" dir="ltr">
+              {[0, 1, 2, 3, 4, 5].map((n) => (
+                <span
+                  key={n}
+                  aria-hidden="true"
+                  data-first={n === 0}
+                  data-now={n === Math.min(code.length, 5)}
+                >
+                  {code[n] ?? ''}
+                </span>
+              ))}
               <input
                 id="otp"
                 name="otp"
@@ -115,11 +137,9 @@ export default function OtpPage() {
                 autoComplete="one-time-code"
                 autoFocus
                 maxLength={6}
-                placeholder={t('otp.digits')}
                 value={code}
                 aria-invalid={!!error}
                 aria-describedby={error ? 'otp-error' : undefined}
-                style={{ letterSpacing: code ? '0.5em' : undefined, fontSize: 28 }}
                 onChange={(e) => {
                   const v = e.target.value.replace(/\D/g, '').slice(0, 6);
                   setCode(v);
@@ -133,8 +153,17 @@ export default function OtpPage() {
                 <AlertCircle size={20} aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
                 {error}
               </p>
-            ) : null}
+            ) : (
+              <p className="small" style={{ marginTop: 14 }}>
+                {t('otp.paste')}
+              </p>
+            )}
           </div>
+
+          <p className="note warn" style={{ margin: 0 }}>
+            <LockKeyhole size={20} aria-hidden="true" />
+            {t('otp.never')}
+          </p>
 
           {pending.devOtp ? (
             <p>
@@ -147,33 +176,26 @@ export default function OtpPage() {
             </p>
           ) : null}
 
-          <div
-            style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}
-          >
+          <div className="resend">
             <button
               className="btn btn-quiet"
               type="button"
-              style={{ width: 'auto' }}
               disabled={wait > 0 || busy}
               onClick={resend}
             >
-              {wait > 0 ? (
-                <>
-                  {t('otp.againIn')} <span className="fig">{wait}s</span>
-                </>
-              ) : (
-                t('otp.again')
-              )}
+              {wait > 0 ? t('otp.wait', { n: wait }) : t('otp.again')}
             </button>
             <button
               className="btn btn-quiet"
               type="button"
-              style={{ width: 'auto' }}
               onClick={() => router.replace('/login')}
             >
               {t('otp.change')}
             </button>
           </div>
+          <Link className="go center" href="/legal/grievance">
+            {t('otp.notGot')} <ArrowRight size={16} aria-hidden="true" />
+          </Link>
         </div>
 
         <div className="action">
@@ -181,6 +203,7 @@ export default function OtpPage() {
             {busy ? <LoaderCircle className="spin" size={22} aria-hidden="true" /> : null}
             {busy ? t('otp.checking') : t('otp.verify')}
           </button>
+          <p className="hint">{t('otp.all6')}</p>
         </div>
       </form>
     </main>

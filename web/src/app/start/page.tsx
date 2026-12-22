@@ -1,7 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, Bell, Check, ChevronLeft, MapPin } from 'lucide-react';
+import {
+  ArrowRight,
+  Check,
+  ChevronLeft,
+  CircleHelp,
+  CloudRain,
+  MapPin,
+  UserRound,
+  Wallet,
+} from 'lucide-react';
+import { IconRow } from '@/components/icon-row';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Mark } from '@/components/mark';
@@ -24,14 +34,14 @@ const RATES = [
   { pct: 80, amount: '₹6,000' },
 ];
 
-const TERMS: [Key, Key][] = [
-  ['bys.t1b', 'bys.t1'],
-  ['bys.t2b', 'bys.t2'],
-  ['bys.t3b', 'bys.t3'],
-  ['bys.t4b', 'bys.t4'],
+const USES: [React.ReactNode, Key, Key][] = [
+  [<UserRound key="i" size={22} />, 'about.title', 'bys.you'],
+  [<MapPin key="i" size={22} />, 'home.yourField', 'bys.field'],
+  [<Wallet key="i" size={22} />, 'bys.payH', 'bys.pay'],
+  [<CloudRain key="i" size={22} />, 'bys.rainH', 'bys.rain'],
 ];
 
-type Perm = 'idle' | 'allowed' | 'blocked';
+type Perm = 'idle' | 'allowed' | 'blocked' | 'later';
 
 export default function StartPage() {
   const router = useRouter();
@@ -82,36 +92,73 @@ export default function StartPage() {
     router.push('/login');
   }
 
+  /** Reads the title and hint aloud in the chosen language, where the phone has a voice for it. */
+  function listen() {
+    if (!('speechSynthesis' in window)) return;
+    const u = new SpeechSynthesisUtterance(`${t('lang.title')}. ${t('lang.tap')}`);
+    u.lang = `${lang}-IN`;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }
+
   if (step === -1) {
+    const current = LANG_LIST.find((l) => l.code === lang)!;
     return (
       <main className="screen">
-        <section className="board" aria-labelledby="lang-h">
-          <Mark />
-          <h1 id="lang-h" className="board-title">
-            {t('lang.title')}
-          </h1>
-          <p className="board-sub">{t('lang.sub')}</p>
+        <section className="head" aria-labelledby="lang-h">
+          <Mark light />
+          <h1 id="lang-h">{t('lang.title')}</h1>
+          <p className="head-sub">
+            {lang === 'hi' ? null : (
+              <>
+                <span lang="hi">अपनी भाषा चुनें</span> ·{' '}
+              </>
+            )}
+            {t('lang.sub')}
+          </p>
         </section>
         <div className="work">
-          <div className="lang-grid" role="list">
+          <div className="lang-grid">
             {LANG_LIST.map((l) => (
               <button
                 key={l.code}
                 type="button"
-                role="listitem"
                 lang={l.code}
                 className="lang-btn"
                 data-on={l.code === lang}
-                onClick={() => {
-                  setLang(l.code);
-                  setStep(0);
-                }}
+                aria-pressed={l.code === lang}
+                onClick={() => setLang(l.code)}
               >
                 <b>{l.nativeName}</b>
-                {l.code !== 'en' ? <small>{l.englishName}</small> : null}
+                <small>{l.englishName}</small>
+                {l.code === lang ? (
+                  <span className="ok">
+                    <Check size={15} aria-hidden="true" />
+                  </span>
+                ) : null}
               </button>
             ))}
+            <button type="button" className="lang-btn" onClick={listen}>
+              <b>{t('lang.listen')}</b>
+              <small>{t('lang.hear')}</small>
+              <CircleHelp size={22} aria-hidden="true" />
+            </button>
           </div>
+          <p className="small center">{t('lang.tap')}</p>
+        </div>
+        <div className="action">
+          <button
+            className="btn"
+            type="button"
+            onClick={() => {
+              setLang(lang); // also records the default when it was never tapped
+              setStep(0);
+            }}
+          >
+            {t('lang.continue', { lang: current.nativeName })}
+            <ArrowRight size={18} aria-hidden="true" />
+          </button>
+          <p className="hint">{t('lang.count', { n: LANG_LIST.length })}</p>
         </div>
       </main>
     );
@@ -120,61 +167,49 @@ export default function StartPage() {
   if (step === 3) {
     return (
       <main className="screen">
-        <section className="board" aria-labelledby="bys">
-          <button type="button" className="back ob-back" onClick={back}>
+        <section className="head" aria-labelledby="bys">
+          <button type="button" className="ob-back" onClick={back}>
             <ChevronLeft size={20} aria-hidden="true" />
             {t('c.back')}
           </button>
-          <h1 id="bys" className="board-title">
-            {t('bys.title')}
-          </h1>
-          <p className="board-sub">{t('bys.sub')}</p>
+          <h1 id="bys">{t('bys.title')}</h1>
+          <p className="head-sub">{t('bys.sub')}</p>
         </section>
 
         <div className="work">
-          <ol className="ob-terms">
-            {TERMS.map(([b, rest]) => (
-              <li key={b}>
-                <span>
-                  <b>{t(b)}</b> {t(rest)}
-                </span>
-              </li>
+          <div className="rows">
+            {USES.map(([icon, title, detail]) => (
+              <IconRow key={title} icon={icon} title={t(title)} detail={t(detail)} />
             ))}
-          </ol>
-          <p className="hint">
-            {t('bys.full')} <Link href="/legal/terms">{t('bys.terms')}</Link> ·{' '}
-            <Link href="/legal/privacy">{t('bys.privacy')}</Link> ·{' '}
-            <Link href="/legal/grievance">{t('bys.complaints')}</Link>
-          </p>
-
-          <div className="ob-perms">
-            <h2 className="ob-perms-h">{t('bys.allow')}</h2>
-            <PermRow
-              icon={<Bell size={22} aria-hidden="true" />}
-              title={t('bys.notif')}
-              sub={t('bys.notifSub')}
-              state={notif}
-              onAllow={askNotif}
-            />
-            <PermRow
-              icon={<MapPin size={22} aria-hidden="true" />}
-              title={t('bys.loc')}
-              sub={t('bys.locSub')}
-              state={loc}
-              onAllow={askLoc}
-            />
-            <p className="hint">{t('bys.later')}</p>
           </div>
-        </div>
-
-        <div className="action">
-          <label className="ob-agree">
+          <b style={{ fontSize: 14 }}>{t('bys.optional')}</b>
+          <PermRow
+            title={t('bys.loc')}
+            sub={t('bys.locSub')}
+            state={loc}
+            onAllow={askLoc}
+            onLater={() => setLoc('later')}
+          />
+          <PermRow
+            title={t('home.messages')}
+            sub={t('bys.notifSub')}
+            state={notif}
+            onAllow={askNotif}
+            onLater={() => setNotif('later')}
+          />
+          <label className="note agree">
             <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
             {t('bys.agree')}
           </label>
+          <Link className="go center" href="/legal/terms">
+            {t('bys.read')} <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </div>
+
+        <div className="action">
           <button className="btn" type="button" disabled={!agreed} onClick={finish}>
             {t('bys.continue')}
-            <ArrowRight size={22} aria-hidden="true" />
+            <ArrowRight size={18} aria-hidden="true" />
           </button>
         </div>
       </main>
@@ -271,36 +306,35 @@ export default function StartPage() {
   );
 }
 
-function PermRow(props: {
-  icon: React.ReactNode;
+function PermRow({
+  title,
+  sub,
+  state,
+  onAllow,
+  onLater,
+}: {
   title: string;
   sub: string;
   state: Perm;
   onAllow: () => void;
+  onLater: () => void;
 }) {
   const { t } = useT();
-  const { icon, title, sub, state, onAllow } = props;
-  const label =
-    state === 'allowed'
-      ? t('bys.allowed')
-      : state === 'blocked'
-        ? t('bys.offBtn')
-        : t('bys.allowBtn');
+  const allowed = state === 'allowed';
+  const later = state === 'later' || state === 'blocked';
   return (
-    <div className="ob-perm">
-      {icon}
-      <div className="ob-perm-t">
-        <div>{title}</div>
+    <div className="perm" role="group" aria-label={title}>
+      <div>
+        {title}
         <small>{state === 'blocked' ? t('bys.off') : sub}</small>
       </div>
-      <button
-        type="button"
-        className={'ob-pill' + (state === 'allowed' ? ' on' : '')}
-        onClick={onAllow}
-        disabled={state !== 'idle'}
-        aria-label={`${label}: ${title}`}
-      >
-        {label}
+      <button type="button" className="pill" aria-pressed={allowed} onClick={onAllow}>
+        {allowed ? <Check size={15} aria-hidden="true" /> : null}
+        {t('bys.allowBtn')}
+      </button>
+      <button type="button" className="pill" aria-pressed={later} onClick={onLater}>
+        {later ? <Check size={15} aria-hidden="true" /> : null}
+        {t('bys.notNow')}
       </button>
     </div>
   );

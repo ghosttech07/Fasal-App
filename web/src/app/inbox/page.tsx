@@ -1,6 +1,8 @@
-import { BellOff } from 'lucide-react';
+import { Mail, MessageSquare } from 'lucide-react';
+import Link from 'next/link';
 import { MarkRead } from '@/components/mark-read';
 import { StepBoard } from '@/components/step-board';
+import { TabBar } from '@/components/tab-bar';
 import { serverGet } from '@/lib/server-api';
 import { getT } from '@/i18n/server';
 import type { T } from '@/i18n';
@@ -78,13 +80,29 @@ export default async function Inbox() {
             })}
           </ul>
         ) : (
-          <div className="empty">
-            <BellOff size={32} aria-hidden="true" />
-            <p>{t('inbox.empty')}</p>
-          </div>
+          <>
+            <div className="empty">
+              <span aria-hidden="true">
+                <Mail size={54} />
+              </span>
+              <h2>{t('inbox.none')}</h2>
+              <p>{t('inbox.empty')}</p>
+            </div>
+            <Link className="btn" href="/help">
+              {t('inbox.ask')}
+            </Link>
+            <Link className="btn btn-line" href="/cover/crop">
+              {t('home.buy')}
+            </Link>
+            <p className="note card" style={{ display: 'flex' }}>
+              <MessageSquare size={21} aria-hidden="true" />
+              {t('inbox.sms')}
+            </p>
+          </>
         )}
       </div>
       {notes.some((n) => !n.readAt) ? <MarkRead /> : null}
+      <TabBar active="messages" />
     </main>
   );
 }

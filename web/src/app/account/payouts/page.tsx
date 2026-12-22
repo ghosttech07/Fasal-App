@@ -1,140 +1,114 @@
-import { StepBoard } from '@/components/step-board';
-import { phaseName, rupees, type Policy } from '@/lib/format';
-import { serverGet } from '@/lib/server-api';
-import { getT } from '@/i18n/server';
-import type { Key, T } from '@/i18n';
 import { applyBasisPoints } from '@fasalshield/shared';
+import Link from 'next/link';
+import { StepBoard } from '@/components/step-board';
+import type { Key } from '@/i18n';
+import { getT } from '@/i18n/server';
+import { phaseName, rupees, type Policy } from '@/lib/format';
+import { mmAt, type Plot, type Season } from '@/lib/quote';
+import { exampleQuote, serverGet } from '@/lib/server-api';
 
-/** The formula with the farmer's own numbers: cover × phase share × the payout at the middle mark. */
-function WorkedSum({ p, t }: { p: Policy; t: T }) {
-  const phase = p.phasePlan[0]!;
-  const slab = p.slabs[Math.min(1, p.slabs.length - 1)]!;
-  const flood = p.indexType === 'FLOOD_EXCESS_RAIN';
-  const result = applyBasisPoints(phase.amountPaise, Math.round(slab.payoutPctOfPhase * 100));
-  const ph = t(`phase.${phase.id}` as Key) || phaseName(phase.id);
-  return (
-    <div style={{ display: 'grid', gap: 8 }}>
-      <p className="small" style={{ color: 'var(--ink)', fontSize: 16 }}>
-        {t('rules.example', {
-          phase: ph,
-          level: flood
-            ? t('choose.mmDays', { mm: slab.threshold, n: p.rollingDays ?? 3 })
-            : t('pol.belowNormal', { pct: slab.threshold }),
-        })}
-      </p>
-      <div
-        className="sum"
-        role="img"
-        aria-label={`${rupees(p.sumInsuredPaise)} × ${phase.weightPct}% × ${slab.payoutPctOfPhase}% = ${rupees(result)}`}
-      >
-        <span className="term">
-          <b>{rupees(p.sumInsuredPaise)}</b>
-          <span>{t('rules.yourCover')}</span>
-        </span>
-        <span className="op">×</span>
-        <span className="term">
-          <b>{phase.weightPct}%</b>
-          <span>{t('rules.share', { phase: ph })}</span>
-        </span>
-        <span className="op">×</span>
-        <span className="term">
-          <b>{slab.payoutPctOfPhase}%</b>
-          <span>{t('rules.atMark')}</span>
-        </span>
-        <span className="op">=</span>
-        <span className="term res">
-          <b>{rupees(result)}</b>
-          <span>{t('rules.toUpi')}</span>
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/** Plain-language payout rules, worked out on the farmer's own cover when they have one. */
+/** Payout rules worked out on the farmer's own cover, or on the cover open for their field before they buy. */
 export default async function PayoutRules() {
-  const policies = await serverGet<Policy[]>('/policies');
+  const [policies, plots, seasons] = await Promise.all([
+    serverGet<Policy[]>('/policies'),
+    serverGet<Plot[]>('/me/plots'),
+    serverGet<Season[]>('/catalog/seasons'),
+  ]);
   const { t } = await getT();
   const p = policies.find((x) => x.peril === 'DROUGHT') ?? policies[0];
+  const ex = p ? null : await exampleQuote(plots[0], seasons[0]);
+  const c = p
+    ? { ...p, crop: p.cropCode, acres: p.plot.areaAcres ?? 1, phases: p.phasePlan }
+    : ex
+      ? { ...ex.quote, crop: ex.crop, acres: ex.quote.areaAcres, rollingDays: null }
+      : null;
+
+  const first = c?.phases[0];
+  const slab = c?.slabs[Math.min(1, c.slabs.length - 1)];
+  const flood = c?.peril === 'FLOOD';
+  const ph = (id: string) => t(`phase.${id}` as Key) || phaseName(id);
 
   return (
     <main className="screen">
-      <StepBoard back={{ href: '/account', label: t('c.account') }} title={t('acc.rules')} />
+      <StepBoard
+        back={{ href: '/account/help', label: t('acc.help') }}
+        title={t('acc.rules')}
+        sub={
+          c ? (
+            <>
+              {t('rules.sub')}
+              <br />
+              {t(`crop.${c.crop}` as Key)} · {c.acres.toFixed(1)} {t('field.acres')} ·{' '}
+              {t(`prod.${c.peril}`)}
+            </>
+          ) : (
+            t('rules.formula')
+          )
+        }
+      />
       <div className="work">
-        {p && p.phasePlan[0] && p.slabs.length ? (
-          <WorkedSum p={p} t={t} />
-        ) : (
-          <p className="lead" style={{ color: 'var(--ink)' }}>
-            {t('rules.formula')}
-          </p>
-        )}
-        <div className="steps">
-          <div>
-            <b>1</b>
-            <span>{t('rules.1')}</span>
-          </div>
-          <div>
-            <b>2</b>
-            <span>{t('rules.2')}</span>
-          </div>
-          <div>
-            <b>3</b>
-            <span>{t('rules.3')}</span>
-          </div>
-          <div>
-            <b>4</b>
-            <span>{t('rules.4')}</span>
-          </div>
-          <div>
-            <b>5</b>
-            <span>{t('rules.5')}</span>
-          </div>
-        </div>
-
-        {p ? (
+        {c && first && slab ? (
           <>
-            <h2 className="h2">
-              {t('rules.yours', {
-                crop: t(`crop.${p.cropCode}` as Key),
-                amt: rupees(p.sumInsuredPaise),
-              })}
+            <section className="card dark">
+              <span className="eyebrow">{t('rules.yourCover')}</span>
+              <span className="big-white">{rupees(c.sumInsuredPaise)}</span>
+              <p>{t('rules.perAcre', { amt: rupees(c.sumInsuredPaise / c.acres), n: c.acres })}</p>
+              <hr />
+              {c.phases.map((x) => (
+                <div className="kv" key={x.id}>
+                  {t('rules.of', { phase: ph(x.id), pct: x.weightPct })}
+                  <b>{t('rules.upTo', { amt: rupees(x.amountPaise) })}</b>
+                </div>
+              ))}
+            </section>
+            <h2 className="h2" style={{ fontSize: 16 }}>
+              {flood
+                ? t('rules.exWet', { mm: slab.threshold, n: c.rollingDays ?? 3 })
+                : t('rules.exDry', {
+                    phase: ph(first.id),
+                    mm: mmAt(c.firstPhaseNormalMm, slab.threshold),
+                  })}
             </h2>
-            <div style={{ overflowX: 'auto' }}>
-              <table className="pay-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t('rules.phase')}</th>
-                    {p.slabs.map((s) => (
-                      <th scope="col" key={s.level}>
-                        {s.threshold}
-                        {p.indexType === 'FLOOD_EXCESS_RAIN' ? ' mm' : t('rules.less')}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {p.phasePlan.map((x) => (
-                    <tr key={x.id}>
-                      <th scope="row">
-                        {t(`phase.${x.id}` as Key) || phaseName(x.id)}
-                        <span>{rupees(x.amountPaise)}</span>
-                      </th>
-                      {p.slabs.map((s) => (
-                        <td key={s.level}>
-                          {rupees(
-                            applyBasisPoints(x.amountPaise, Math.round(s.payoutPctOfPhase * 100)),
-                          )}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <section className="card">
+              {flood ? null : (
+                <>
+                  <div className="kv">
+                    {t('home.normal')}
+                    <b>{t('c.mm', { n: c.firstPhaseNormalMm })}</b>
+                  </div>
+                  <div className="kv">
+                    {t('rules.measured')}
+                    <b className="red">
+                      {t('c.mm', { n: mmAt(c.firstPhaseNormalMm, slab.threshold) })}
+                    </b>
+                  </div>
+                  <div className="kv">
+                    {t('rules.thatIs')}
+                    <b>{t('login.belowNormal', { pct: slab.threshold })}</b>
+                  </div>
+                  <hr />
+                </>
+              )}
+              <div className="kv">
+                <b>{t('rules.receive')}</b>
+                <b style={{ color: 'var(--board)' }}>
+                  {rupees(
+                    applyBasisPoints(first.amountPaise, Math.round(slab.payoutPctOfPhase * 100)),
+                  )}
+                </b>
+              </div>
+            </section>
           </>
-        ) : (
-          <p className="small">{t('rules.buy')}</p>
-        )}
+        ) : null}
+        <p className="small">
+          {t('rules.3')} {t('rules.4')}
+        </p>
+        <p className="small">{t('rules.5')}</p>
+      </div>
+      <div className="action">
+        <Link className="btn" href="/cover/crop">
+          {policies.length ? t('home.buyAnother') : t('home.buy')}
+        </Link>
       </div>
     </main>
   );

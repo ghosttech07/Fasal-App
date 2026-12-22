@@ -5,6 +5,7 @@ import { StepBoard } from '@/components/step-board';
 import { getT } from '@/i18n/server';
 import { LEGAL, LEGAL_UPDATED, LEGAL_VERSION } from '@/legal';
 import { day } from '@/lib/format';
+import { SUPPORT_EMAIL, SUPPORT_PHONE } from '@/lib/support';
 
 /**
  * Terms, privacy and grievance pages in plain words, in the farmer's language. Version-dated so a farmer's
@@ -47,6 +48,14 @@ export default async function LegalPage({ params }: { params: Promise<{ doc: str
             ))}
           </section>
         ))}
+        <section className="demo-card">
+          <h2>{t('legal.demoH')}</h2>
+          <p>
+            {t('legal.demo')}
+            <br />
+            {t('sup.call', { no: SUPPORT_PHONE })} · {SUPPORT_EMAIL}
+          </p>
+        </section>
         <nav className="legal-nav">
           {(Object.keys(set.docs) as Key[])
             .filter((k) => k !== doc)
