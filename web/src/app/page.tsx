@@ -1,7 +1,6 @@
 import {
   ArrowRight,
   Bell,
-  CircleUserRound,
   Banknote,
   Check,
   ChevronRight,
@@ -11,25 +10,33 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { Mark } from '@/components/mark';
+import { Shield } from '@/components/mark';
+import { TabBar } from '@/components/tab-bar';
 import { RainMeter } from '@/components/rain-meter';
 import {
   daysBetween,
   day,
-  en,
   nextSetupStep,
   phaseName,
   rupees,
   type Me,
   type Policy,
 } from '@/lib/format';
-import { serverGet } from '@/lib/server-api';
+import { seasonName, type Plot, type Season } from '@/lib/quote';
+import { exampleQuote, serverGet } from '@/lib/server-api';
+import { findDistrict } from '@fasalshield/shared/geo';
 import { Money } from '@/components/money';
 import { getT } from '@/i18n/server';
 import type { T } from '@/i18n';
 
-type Plot = { id: string; areaAcres: number | null; createdAt: string };
-type Season = { code: string; namesI18n: unknown };
+type Rain = {
+  phaseId: string;
+  from: string;
+  to: string;
+  normalMm: number;
+  measuredMm: number | null;
+  demo: boolean;
+} | null;
 
 export default async function Home() {
   const me = await serverGet<Me>('/me');
@@ -42,73 +49,158 @@ export default async function Home() {
     serverGet<Season[]>('/catalog/seasons'),
   ]);
   const { t, lang } = await getT();
+  const hello = <Hello me={me} season={seasons[0]} t={t} lang={lang} />;
   const live = policies.filter((p) => p.status === 'ACTIVE' || p.status === 'IN_WAITING');
-  return live.length ? (
-    <RainBoard me={me} policies={live} t={t} lang={lang} />
-  ) : (
-    <BeforeBuying me={me} plot={plots[0]} season={seasons[0]} t={t} lang={lang} />
+  if (live.length) return <RainBoard hello={hello} policies={live} t={t} lang={lang} />;
+  const [rain, example] = await Promise.all([
+    serverGet<Rain>('/catalog/rain'),
+    exampleQuote(plots[0], seasons[0]),
+  ]);
+  return (
+    <BeforeBuying
+      hello={hello}
+      me={me}
+      plot={plots[0]}
+      rain={rain}
+      example={example}
+      t={t}
+      lang={lang}
+    />
+  );
+}
+
+/** Greeting on the board: name, place, season, and the way to messages. */
+function Hello({ me, season, t, lang }: { me: Me; season?: Season; t: T; lang: string }) {
+  const state = me.districtCode ? findDistrict(me.districtCode)?.state.name : null;
+  return (
+    <div className="hello">
+      <Shield size={36} />
+      <div>
+        <h1 id="who">{t('home.hello', { name: me.name?.split(' ')[0] ?? '' })}</h1>
+        <p>
+          {[me.village, state].filter(Boolean).join(', ')}
+          {season ? ` · ${seasonName(season.namesI18n, lang)}` : ''}
+        </p>
+      </div>
+      <Link href="/inbox" className="acc-btn" aria-label={t('home.messages')}>
+        <Bell size={21} aria-hidden="true" />
+      </Link>
+    </div>
   );
 }
 
 function BeforeBuying({
+  hello,
   me,
   plot,
-  season,
+  rain,
+  example,
   t,
   lang,
 }: {
+  hello: React.ReactNode;
   me: Me;
   plot?: Plot;
-  season?: Season;
+  rain: Rain;
+  example: Awaited<ReturnType<typeof exampleQuote>>;
   t: T;
   lang: string;
 }) {
+  const acres = plot?.areaAcres;
   return (
     <main className="screen">
       <section className="board" aria-labelledby="who">
-        <div className="top">
-          <Mark />
-          <AccountButton t={t} />
+        {hello}
+        <div className="ready">
+          <Check size={22} aria-hidden="true" color="var(--marigold)" />
+          <div>
+            {t('home.ready')}
+            <small>
+              {t('acc.field', { n: 1 })}
+              {acres ? ` · ${acres.toFixed(1)} ${t('field.acres')}` : ''} · UPI{' '}
+              <span dir="ltr">{me.wallet?.handleMasked}</span>
+            </small>
+          </div>
+          <Link href="/account">{t('c.change')}</Link>
         </div>
-        <h1 id="who" className="board-title">
-          {me.name}
-        </h1>
-        <p className="board-sub">
-          {plot?.areaAcres
-            ? t('home.field', { n: plot.areaAcres.toFixed(1) })
-            : t('home.yourField')}
-          {me.village ? `, ${me.village}` : ''} · {me.wallet?.handleMasked}
-        </p>
-        {season ? (
-          <span className="tag tag-gold" style={{ justifySelf: 'start' }}>
-            {t('home.open', {
-              season: (season.namesI18n as Record<string, string>)?.[lang] ?? en(season.namesI18n),
-            })}
-          </span>
-        ) : null}
       </section>
       <div className="work">
-        <h2 className="h2">{t('home.how')}</h2>
-        <div className="steps">
-          <div>
-            <b>1</b>
-            <span>{t('home.h1')}</span>
-          </div>
-          <div>
-            <b>2</b>
-            <span>{t('home.h2')}</span>
-          </div>
-          <div>
-            <b>3</b>
-            <span>{t('home.h3')}</span>
-          </div>
-        </div>
-      </div>
-      <div className="action">
+        {rain ? (
+          <section className="card" aria-labelledby="rain-h">
+            <span className="eyebrow" id="rain-h">
+              {t('home.rain')}
+              {rain.demo ? ` · ${t('c.demoTag')}` : ''}
+            </span>
+            <b style={{ fontSize: 14 }}>
+              {t('c.phase', { phase: t(`phase.${rain.phaseId}` as never) })} ·{' '}
+              {day(rain.from, false, lang)} – {day(rain.to, false, lang)}
+            </b>
+            <div className="kv">
+              {t('home.measured')}
+              <b>
+                {rain.measuredMm === null ? t('meter.wait') : t('c.mm', { n: rain.measuredMm })}
+              </b>
+            </div>
+            <div className="kv">
+              {t('home.normal')}
+              <b>{t('c.mm', { n: rain.normalMm })}</b>
+            </div>
+            <div className="rainbar" aria-hidden="true">
+              <i
+                style={{
+                  width: `${Math.min(100, ((rain.measuredMm ?? 0) / Math.max(1, rain.normalMm)) * 100)}%`,
+                }}
+              />
+            </div>
+          </section>
+        ) : null}
+
+        <section className="card dark" aria-labelledby="cover-h">
+          <h2 id="cover-h">{t('home.season')}</h2>
+          <span className="gold-big">{t('acc.noCover')}</span>
+          {example ? (
+            <>
+              <p>
+                {t('prod.DROUGHT')} · {t(`crop.${example.crop}` as never)} ·{' '}
+                {t('ag.acres', { n: example.quote.areaAcres })}
+                <br />
+                {t('choose.upTo')} {rupees(example.quote.sumInsuredPaise)}
+              </p>
+              <div className="price">
+                <b>{rupees(example.quote.netPaise)}</b>
+                <span>
+                  {t('home.youPay')}
+                  {example.quote.subsidyPaise ? (
+                    <>
+                      <br />
+                      {t('home.sponsorPays', { amt: rupees(example.quote.subsidyPaise) })}
+                    </>
+                  ) : null}
+                </span>
+              </div>
+            </>
+          ) : null}
+        </section>
+
         <Link className="btn" href="/cover/crop">
-          {t('home.buy')} <ArrowRight size={22} aria-hidden="true" />
+          {t('home.buyShort')} <ArrowRight size={18} aria-hidden="true" />
         </Link>
+
+        <section className="card" style={{ gap: 4 }}>
+          <div className="how-top">
+            <h2>{t('home.how')}</h2>
+            <Link className="go" href="/account/help">
+              {t('c.help')} <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </div>
+          <p>
+            1&ensp;{t('home.h1')}&ensp;2&ensp;{t('home.h2')}
+            <br />
+            3&ensp;{t('home.h3')}
+          </p>
+        </section>
       </div>
+      <TabBar active="home" />
     </main>
   );
 }
@@ -122,7 +214,17 @@ function currentPhase(p: Policy) {
   );
 }
 
-function RainBoard({ me, policies, t, lang }: { me: Me; policies: Policy[]; t: T; lang: string }) {
+function RainBoard({
+  hello,
+  policies,
+  t,
+  lang,
+}: {
+  hello: React.ReactNode;
+  policies: Policy[];
+  t: T;
+  lang: string;
+}) {
   const p = policies[0]!;
   const phase = currentPhase(p);
   const plan = p.phasePlan.find((x) => x.id === phase?.phaseId);
@@ -137,10 +239,7 @@ function RainBoard({ me, policies, t, lang }: { me: Me; policies: Policy[]; t: T
   return (
     <main className="screen">
       <section className="board" aria-label="Rain on your field">
-        <div className="top">
-          <Mark />
-          <AccountButton t={t} />
-        </div>
+        {hello}
         {phase && plan ? (
           <span className="board-sub" style={{ fontSize: 15, marginTop: -6 }}>
             {t(`phase.${phase.phaseId}` as never) || phaseName(phase.phaseId)}
@@ -192,7 +291,7 @@ function RainBoard({ me, policies, t, lang }: { me: Me; policies: Policy[]; t: T
           </div>
         ) : null}
 
-        <div className="ruled">
+        <div className="ruled carded">
           <div>
             <span className="k" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               {flood ? (
@@ -249,25 +348,11 @@ function RainBoard({ me, policies, t, lang }: { me: Me; policies: Policy[]; t: T
         <p className="small" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <Satellite size={18} aria-hidden="true" /> {t('home.checked')}
         </p>
-      </div>
-      <div className="action">
         <Link className="btn btn-line" href="/cover/crop">
           {t('home.buyAnother')}
         </Link>
       </div>
+      <TabBar active="home" />
     </main>
-  );
-}
-
-function AccountButton({ t }: { t: T }) {
-  return (
-    <span style={{ display: 'flex', gap: 8 }}>
-      <Link href="/inbox" className="acc-btn" aria-label={t('home.messages')}>
-        <Bell size={22} aria-hidden="true" />
-      </Link>
-      <Link href="/account" className="acc-btn" aria-label={t('home.account')}>
-        <CircleUserRound size={24} aria-hidden="true" />
-      </Link>
-    </span>
   );
 }

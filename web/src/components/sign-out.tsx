@@ -1,6 +1,5 @@
 'use client';
 
-import { LogOut } from 'lucide-react';
 import { post } from '@/lib/client';
 import { useT } from '@/i18n/client';
 
@@ -15,7 +14,6 @@ export function SignOut() {
         window.location.replace('/login'); // full load drops every cached signed-in page
       }}
     >
-      <LogOut size={20} aria-hidden="true" />
       {t('c.signOut')}
     </button>
   );

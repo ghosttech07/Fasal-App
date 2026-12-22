@@ -1,44 +1,56 @@
+'use client';
+
 import { ChevronLeft } from 'lucide-react';
 import Link from 'next/link';
+import { useT } from '@/i18n/client';
 import { Mark } from './mark';
 
-/** Board band for task screens: back link or mark, optional 3-step progress, title and one line under it. */
+/** Page header: back link or mark, optional 3-step progress, title and one line under it. `dark` puts it on the board. */
 export function StepBoard({
   back,
   step,
+  stepName,
   title,
   sub,
+  dark = false,
   children,
 }: {
   back?: { href: string; label: string };
   step?: 1 | 2 | 3;
+  stepName?: string;
   title: React.ReactNode;
   sub?: React.ReactNode;
+  dark?: boolean;
   children?: React.ReactNode;
 }) {
+  const { t } = useT();
   return (
-    <section className="board" aria-labelledby="screen-title">
-      <div className="top">
-        {back ? (
-          <Link className="back" href={back.href}>
-            <ChevronLeft size={20} aria-hidden="true" />
-            {back.label}
-          </Link>
-        ) : (
-          <Mark />
-        )}
-        {step ? (
-          <div className="prog" role="img" aria-label={`Step ${step} of 3`}>
+    <section className={dark ? 'board' : 'head'} aria-labelledby="screen-title">
+      {back ? (
+        <Link className="back" href={back.href}>
+          <ChevronLeft size={20} aria-hidden="true" />
+          {back.label}
+        </Link>
+      ) : (
+        <Mark light={!dark} />
+      )}
+      {step ? (
+        <div>
+          <span className="step-label">
+            {t('start.step', { n: step })}
+            {stepName ? ` · ${stepName}` : ''}
+          </span>
+          <div className="step-bars" aria-hidden="true">
             {[1, 2, 3].map((n) => (
-              <i key={n} className={n < step ? 'on' : n === step ? 'now' : ''} />
+              <i key={n} className={n <= step ? 'on' : ''} />
             ))}
           </div>
-        ) : null}
-      </div>
-      <h1 id="screen-title" className="board-title">
+        </div>
+      ) : null}
+      <h1 id="screen-title" className={dark ? 'board-title' : undefined}>
         {title}
       </h1>
-      {sub ? <p className="board-sub">{sub}</p> : null}
+      {sub ? <p className={dark ? 'board-sub' : 'head-sub'}>{sub}</p> : null}
       {children}
     </section>
   );

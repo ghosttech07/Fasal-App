@@ -7,6 +7,8 @@ import { Suspense, useEffect, useState } from 'react';
 import { FormError } from '@/components/form-error';
 import { StepBoard } from '@/components/step-board';
 import { get, messageFor, post } from '@/lib/client';
+import type { Plot } from '@/lib/quote';
+import { SUPPORT_PHONE } from '@/lib/support';
 import { useT } from '@/i18n/client';
 import type { Key } from '@/i18n';
 
@@ -39,6 +41,18 @@ function Help() {
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<Grievance | null>(null);
 
+  const [field, setField] = useState('');
+
+  // The field staff will see next to the ticket (they open it from the farmer's record).
+  useEffect(() => {
+    Promise.all([get<Plot[]>('/api/fs/me/plots'), get<{ village: string | null }>('/api/fs/me')])
+      .then(([[p], me]) => {
+        const acres = p?.areaAcres ? `${p.areaAcres.toFixed(1)} ${t('field.acres')}` : null;
+        if (p) setField([t('acc.field', { n: 1 }), acres, me.village].filter(Boolean).join(' · '));
+      })
+      .catch(() => undefined);
+  }, [t]);
+
   useEffect(() => {
     get<Grievance[]>('/api/fs/me/grievances').then(setItems, () => setItems([]));
   }, [sent]);
@@ -68,9 +82,15 @@ function Help() {
   return (
     <main className="screen">
       <StepBoard
-        back={{ href: '/account', label: t('c.account') }}
+        back={{ href: '/account/help', label: t('acc.help') }}
         title={t('acc.problem')}
-        sub={t('help.sub')}
+        sub={
+          <>
+            {t('help.sub')}
+            <br />
+            {t('help.ticket')}
+          </>
+        }
       />
       <form className="contents" onSubmit={send} noValidate>
         <div className="work">
@@ -87,7 +107,7 @@ function Help() {
           ) : null}
 
           <fieldset className="choice-list">
-            <legend className="label">{t('help.about')}</legend>
+            <legend className="label">{t('help.about')} *</legend>
             {CATEGORIES.map((v) => (
               <label key={v} className="choice" data-on={category === v}>
                 <input
@@ -107,12 +127,12 @@ function Help() {
 
           <div>
             <label className="label" htmlFor="msg">
-              {t('help.what')}
+              {t('help.what')} *
             </label>
             <div className="field text area" data-invalid={!!error}>
               <textarea
                 id="msg"
-                rows={4}
+                rows={3}
                 maxLength={1000}
                 placeholder={t('help.eg')}
                 value={message}
@@ -123,7 +143,15 @@ function Help() {
               />
             </div>
             {error ? <FormError>{error}</FormError> : null}
+            {field ? (
+              <p className="small" style={{ marginTop: 12 }}>
+                {t('help.field', { field })}
+              </p>
+            ) : null}
           </div>
+          <p className="go center" style={{ margin: 0 }}>
+            {t('help.prefer', { no: SUPPORT_PHONE })}
+          </p>
 
           {items && items.length ? (
             <section className="g-list" aria-label="Your earlier problems">
@@ -152,10 +180,15 @@ function Help() {
           </p>
         </div>
         <div className="action">
-          <button className="btn" type="submit" disabled={busy}>
+          <button
+            className="btn"
+            type="submit"
+            disabled={busy || !category || message.trim().length < 10}
+          >
             {busy ? <LoaderCircle className="spin" size={22} aria-hidden="true" /> : null}
             {busy ? t('help.sending') : t('help.send')}
           </button>
+          <p className="hint">{t('help.enable')}</p>
         </div>
       </form>
     </main>

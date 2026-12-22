@@ -66,6 +66,9 @@ export type Policy = {
   status: string;
   cropCode: string;
   names: unknown;
+  insurer: string;
+  seasonNames: unknown;
+  firstPhaseNormalMm: number;
   peril: 'DROUGHT' | 'FLOOD';
   indexType: 'DROUGHT_RAIN_DEFICIT' | 'FLOOD_EXCESS_RAIN';
   rollingDays: number | null;

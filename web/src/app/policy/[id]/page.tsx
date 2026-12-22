@@ -31,6 +31,7 @@ export default async function PolicyPage({ params }: { params: Promise<{ id: str
   return (
     <main className="screen">
       <StepBoard
+        dark
         back={{ href: '/', label: t('c.home') }}
         title={`${t(`prod.${p.peril}` as Key)}, ${t(`crop.${p.cropCode}` as Key)}`}
       >
@@ -96,7 +97,7 @@ export default async function PolicyPage({ params }: { params: Promise<{ id: str
                 <span className="small">
                   {t('pol.next', {
                     mark: flood
-                      ? `${next.threshold} mm`
+                      ? t('c.mm', { n: next.threshold })
                       : t('pol.belowNormal', { pct: next.threshold }),
                     amt: rupees(
                       applyBasisPoints(x.amountPaise, Math.round(next.payoutPctOfPhase * 100)),
@@ -139,7 +140,7 @@ export default async function PolicyPage({ params }: { params: Promise<{ id: str
                 <span className="s">
                   {ph(e.phaseId)} ·{' '}
                   {flood
-                    ? `${num1(e.indexValue)} mm`
+                    ? t('c.mm', { n: num1(e.indexValue) })
                     : t('pol.belowNormal', { pct: num1(e.indexValue) })}{' '}
                   · {t('pol.checked', { date: day(e.detectedAt, false, lang) })}
                 </span>

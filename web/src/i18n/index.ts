@@ -20,6 +20,7 @@ import { ur } from './ur';
 import * as b2 from './b2';
 import * as b3 from './b3';
 import * as b4 from './b4';
+import * as b5 from './b5';
 
 export type { Key };
 export type Lang = LanguageCode;
@@ -33,7 +34,7 @@ const later = (b: Partial<Record<Lang, Dict>>, l: Lang): Dict => b[l] ?? {};
 const DICTS = Object.fromEntries(
   (Object.keys(B1) as Exclude<Lang, 'en'>[]).map((l) => [
     l,
-    { ...B1[l], ...later(b2, l), ...later(b3, l), ...later(b4, l) },
+    { ...B1[l], ...later(b2, l), ...later(b3, l), ...later(b4, l), ...later(b5, l) },
   ]),
 ) as Record<Lang, Dict>;
 DICTS.en = en;
